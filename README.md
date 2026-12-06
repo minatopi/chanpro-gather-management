@@ -7,17 +7,22 @@ Next.js(App Router)製。Vercelに【新しいプロジェクト】としてデ�
 
 1. **SQL**: Supabase の SQL Editor で `sql/setup.sql` を全部実行
    (`app_settings` / `gather_reports` / `banned_ip_addresses` と不足列を作成。既にあるものは変わりません)
-2. **Gather API を更新**: 同梱ではなく別ファイルの `secure.js` で `api/secure.js` を上書きして再デプロイ
-   (端末BAN・ログイン停止・新規作成停止・Axiomログに対応済み)
+2. **Gather バックエンドを確認**: [chanpro-gather-backend-server](https://github.com/minatopi/chanpro-gather-backend-server) の Cloudflare Workers が利用する Supabase と同じプロジェクトを管理サイトにも設定
 3. **管理サイトをデプロイ**: このフォルダをVercelに追加し、下の環境変数を設定
-4. `https://(管理サイトのURL)/login` を開き、`ADMIN_PASSWORD` でログイン
+4. `https://(管理サイトのURL)/login` で Gather のユーザー名、そのユーザーのパスワード、固定パスワードを入力
+
+管理サイトは、Gather と同じ Supabase のアカウント情報を使って本人確認し、入力された固定パスワードに対応する権限を付与します。
+
+- 閲覧専用（`/viewer`）では、ユーザー名で検索した登録端末数と、過去30日の国・地域別ページ閲覧数を表示します。個別のIPアドレス、端末識別子、投稿や報告の内容は閲覧専用画面のレスポンスに含まれません。
+- 全権限（`/admin`）では、既存の管理機能を利用できます。管理APIもサーバー側で全権限セッションを検証します。
 
 ## 環境変数(管理サイト)
 
 | 変数 | 必須 | 説明 |
 |---|---|---|
-| `ADMIN_PASSWORD` | ✅ | ログインパスワード。20文字以上のランダム文字列を推奨 |
-| `ADMIN_SESSION_SECRET` | 任意 | ログインCookieの署名鍵。未設定なら `ADMIN_PASSWORD` を使用。別の値にしておくと、鍵を変えて全管理セッションを無効化できます |
+| `ADMIN_VIEW_PASSWORD` | ✅ | 閲覧専用の固定パスワード。20文字以上のランダム文字列を推奨 |
+| `ADMIN_FULL_PASSWORD` | ✅ | 全権限の固定パスワード。閲覧専用とは別のランダム文字列を設定 |
+| `ADMIN_SESSION_SECRET` | ✅ | 管理セッションの署名鍵。両固定パスワードとは別のランダム文字列を設定。変更すると全管理セッションが無効になります |
 | `SUPABASE_URL` | ✅ | Gather本体と同じ Supabase URL |
 | `SUPABASE_SERVICE_ROLE_KEY` | ✅ | Gather本体と同じ service_role キー(サーバー専用。公開禁止) |
 | `IP_HASH_SECRET` | ✅ | **Gather APIと同じ値**。違うとIP BANが効きません。API側が未設定で `SUPABASE_SERVICE_ROLE_KEY` を使っている場合も、同じ状態にしてください |

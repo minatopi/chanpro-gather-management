@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { checkPassword, signSession, COOKIE, SESSION_TTL } from "@/lib/auth";
+import { accessForPassword, authenticateAccount, signSession, COOKIE, SESSION_TTL } from "@/lib/auth";
 import { axiomIngest } from "@/lib/axiom";
 import { db, hashIp } from "@/lib/db";
 import { reqInfo } from "@/lib/api";
@@ -28,19 +28,26 @@ export async function POST(req) {
     await axiomIngest([{ type: "admin_login_locked", ...m, reason: "ロック中/BAN中のIPからの試行" }]);
     return NextResponse.json({ error: "しばらく待ってから再試行してください" }, { status: 429 });
   }
-  const { password } = await req.json().catch(() => ({}));
-  if (!checkPassword(password || "")) {
+  const { username, password, fixedPassword } = (await req.json().catch(() => null)) || {};
+  const role = accessForPassword(fixedPassword);
+  let userId;
+  try {
+    userId = role && await authenticateAccount(db, username, password);
+  } catch {
+    return NextResponse.json({ error: "認証サービスに接続できません" }, { status: 503 });
+  }
+  if (!userId) {
     f.n += 1;
     const locked = f.n >= MAX_FAILS;
     if (locked) { f.until = Date.now() + LOCK_MIN * 60000; await lockIp(m.ip); f.n = 0; }
     fails.set(m.ip, f);
     await new Promise((r) => setTimeout(r, 600));
     await axiomIngest([{ type: "admin_login_failed", ...m, attempt: locked ? MAX_FAILS : f.n }, ...(locked ? [{ type: "admin_login_locked", ...m, reason: `${MAX_FAILS}回失敗のため${LOCK_MIN}分ロック` }] : [])]);
-    return NextResponse.json({ error: "パスワードが違います" }, { status: 401 });
+    return NextResponse.json({ error: "ユーザー名、パスワード、固定パスワードを確認してください" }, { status: 401 });
   }
   fails.delete(m.ip);
-  await axiomIngest([{ type: "admin_login_success", ...m }]);
-  const res = NextResponse.json({ ok: true });
-  res.cookies.set(COOKIE, signSession(), { httpOnly: true, secure: true, sameSite: "strict", path: "/", maxAge: SESSION_TTL });
+  await axiomIngest([{ type: "admin_login_success", ...m, user_id: userId, management_role: role }]);
+  const res = NextResponse.json({ ok: true, destination: role === "admin" ? "/admin" : "/viewer" });
+  res.cookies.set(COOKIE, signSession(role, userId), { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict", path: "/", maxAge: SESSION_TTL });
   return res;
 }

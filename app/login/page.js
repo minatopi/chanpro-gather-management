@@ -1,20 +1,44 @@
 "use client";
 import { useState } from "react";
+
 export default function Login() {
-  const [pw, setPw] = useState(""); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
-  async function submit(e) {
-    e.preventDefault(); setErr(""); setBusy(true);
-    const r = await fetch("/api/admin/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: pw }) });
-    if (r.ok) location.href = "/admin"; else { setErr((await r.json().catch(() => ({}))).error || "ログインに失敗しました"); setBusy(false); }
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event) {
+    event.preventDefault();
+    setError("");
+    setBusy(true);
+    const credentials = Object.fromEntries(new FormData(event.currentTarget));
+    try {
+      const response = await fetch("/api/admin/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(credentials),
+      });
+      const result = await response.json();
+      if (response.ok) location.replace(result.destination);
+      else setError(result.error || "ログインに失敗しました");
+    } catch {
+      setError("認証サービスに接続できません");
+    } finally {
+      setBusy(false);
+    }
   }
+
   return (
     <div className="login-wrap">
       <form onSubmit={submit} className="card login-card">
-        <div className="logo"><div className="logo-mark">C</div><div><b style={{ fontSize: 20 }}>Chanpro Admin</b><small>管理者パスワードでログイン</small></div></div>
-        <div className="stack">
-          <input className="input" type="password" value={pw} onChange={(e) => setPw(e.target.value)} placeholder="パスワード" autoFocus autoComplete="current-password" />
-          {err && <div className="notice err" style={{ textAlign: "left" }}>{err}</div>}
-          <button className="btn primary" style={{ padding: "11px 14px" }} disabled={busy || !pw}>{busy ? "確認中…" : "ログイン"}</button>
+        <div className="logo">
+          <div className="logo-mark">C</div>
+          <h1 style={{ fontSize: 20, margin: 0 }}>Chanpro Gather 管理</h1>
+        </div>
+        <div className="stack" style={{ textAlign: "left" }}>
+          <label>ユーザー名<input className="input" name="username" autoComplete="username" maxLength={100} required autoFocus /></label>
+          <label>ユーザーのパスワード<input className="input" name="password" type="password" autoComplete="current-password" maxLength={1024} required /></label>
+          <label>固定パスワード<input className="input" name="fixedPassword" type="password" autoComplete="off" maxLength={1024} required /></label>
+          {error && <div role="alert" className="notice err">{error}</div>}
+          <button className="btn primary" disabled={busy}>{busy ? "確認中…" : "ログイン"}</button>
         </div>
       </form>
     </div>
