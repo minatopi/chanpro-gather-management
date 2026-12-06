@@ -2,6 +2,9 @@ import { redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { hogql } from "@/lib/posthog";
+import { readSettings } from "@/lib/settings";
+import { configuredStatus } from "@/lib/status";
+import { viewerCan } from "@/lib/viewer-permissions";
 
 export const dynamic = "force-dynamic";
 
@@ -34,9 +37,13 @@ export default async function Viewer({ searchParams }) {
   if (session.role === "admin") redirect("/admin");
   const { username } = await searchParams;
   const name = typeof username === "string" ? username.trim().slice(0, 100) : "";
+  const settings = await readSettings().catch(() => null);
+  const showDevices = settings && viewerCan(settings, "management_view_devices");
+  const showAccess = settings && viewerCan(settings, "management_view_access");
+  const showStatus = settings && viewerCan(settings, "management_view_status");
   const [devices, distribution] = await Promise.allSettled([
-    name ? countDevices(name) : null,
-    accessDistribution(),
+    showDevices && name ? countDevices(name) : null,
+    showAccess ? accessDistribution() : [],
   ]);
 
   return (
@@ -48,15 +55,17 @@ export default async function Viewer({ searchParams }) {
           <button className="btn">ログアウト</button>
         </form>
       </header>
-      <section className="card card-pad">
+      {!settings && <p role="alert">閲覧範囲を取得できませんでした</p>}
+      {settings && !showDevices && !showAccess && !showStatus && <p>閲覧が許可された項目はありません</p>}
+      {showDevices && <section className="card card-pad">
         <h2>ユーザーの登録端末数</h2>
         <form className="stack" action="/viewer">
           <label>ユーザー名（完全一致）<input className="input" name="username" defaultValue={name} maxLength={100} required /></label>
           <button className="btn primary">検索</button>
         </form>
         {name && <p>{devices.status === "rejected" ? "端末数を取得できませんでした" : devices.value === null ? "ユーザーが見つかりません" : `登録端末数 ${devices.value} 台`}</p>}
-      </section>
-      <section className="card card-pad">
+      </section>}
+      {showAccess && <section className="card card-pad">
         <h2>アクセス分布</h2>
         <p>過去30日のページ閲覧数。5件以上の国・地域を最大100件表示します。</p>
         {distribution.status === "rejected" ? <p role="alert">アクセス分布を取得できませんでした</p>
@@ -69,7 +78,13 @@ export default async function Viewer({ searchParams }) {
                 ))}</tbody>
               </table>
             </div>}
-      </section>
+      </section>}
+      {showStatus && <section className="card card-pad">
+        <h2>サービスの稼働設定</h2>
+        <dl>{configuredStatus(settings).map(({ key, feature, status }) => (
+          <div className="row" key={key}><dt>{feature}</dt><dd>{status}</dd></div>
+        ))}</dl>
+      </section>}
     </main>
   );
 }

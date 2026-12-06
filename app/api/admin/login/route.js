@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { accessForPassword, authenticateAccount, signSession, COOKIE, SESSION_TTL } from "@/lib/auth";
+import { accessForPassword, authenticateAccount, loginConfigured, signSession, COOKIE, SESSION_TTL } from "@/lib/auth";
 import { axiomIngest } from "@/lib/axiom";
 import { db, hashIp } from "@/lib/db";
 import { reqInfo } from "@/lib/api";
@@ -22,6 +22,9 @@ async function lockIp(ip) {
 }
 
 export async function POST(req) {
+  if (!loginConfigured()) {
+    return NextResponse.json({ error: "管理サイトの固定パスワードまたはセッション署名鍵のサーバー設定を確認してください" }, { status: 503 });
+  }
   const m = reqInfo(req);
   const f = fails.get(m.ip) || { n: 0, until: 0 };
   if (f.until > Date.now() || (await blocked(m.ip))) {

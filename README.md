@@ -15,6 +15,11 @@ Next.js(App Router)製。Vercelに【新しいプロジェクト】としてデ�
 
 - 閲覧専用（`/viewer`）では、ユーザー名で検索した登録端末数と、過去30日の国・地域別ページ閲覧数を表示します。個別のIPアドレス、端末識別子、投稿や報告の内容は閲覧専用画面のレスポンスに含まれません。
 - 全権限（`/admin`）では、既存の管理機能を利用できます。管理APIもサーバー側で全権限セッションを検証します。
+- 全権限の「停止設定」→「閲覧専用の表示範囲」で、登録端末数、アクセス集計、サービスの稼働設定を個別に許可できます。変更は既存の閲覧セッションにも次回の読み込みから適用されます。
+
+旧環境では、`ADMIN_FULL_PASSWORD` が未設定の場合に `ADMIN_PASSWORD` を全権限の固定パスワードとして利用できます。旧構成から移行する際は `ADMIN_VIEW_PASSWORD` と独立した `ADMIN_SESSION_SECRET` も設定してください。固定パスワードを変更しても、Gather アカウントのパスワード欄にはそのユーザー自身のパスワードを入力します。
+
+「ステータス」の稼働設定は、Gather が参照する Supabase の `app_settings` を表示します。Axiom の記録は履歴欄で確認できます。
 
 ## 環境変数(管理サイト)
 
@@ -27,6 +32,8 @@ Next.js(App Router)製。Vercelに【新しいプロジェクト】としてデ�
 | `SUPABASE_SERVICE_ROLE_KEY` | ✅ | Gather本体と同じ service_role キー(サーバー専用。公開禁止) |
 | `IP_HASH_SECRET` | ✅ | **Gather APIと同じ値**。違うとIP BANが効きません。API側が未設定で `SUPABASE_SERVICE_ROLE_KEY` を使っている場合も、同じ状態にしてください |
 | `AXIOM_TOKEN` | ✅ | Axiom のAPIトークン。対象データセットの **Query(read)** と **Ingest** の両方の権限が必要 |
+| `AXIOM_QUERY_TOKEN` | 任意 | 設定時はAxiomの読み取りにこのトークンを使用 |
+| `AXIOM_ORG_ID` | 任意 | Axiomの読み取りで組織IDが必要な場合に設定 |
 | `AXIOM_DATASET` | 任意 | データセット名(既定 `chanpro`)。Gather APIと同じにする |
 | `ADMIN_POST_USER_IDS` | 任意 | 管理サイトから投稿できるアカウントのID(カンマ区切り)。未設定なら `04dd75ae-dd2e-4fe4-ade1-fc19a2f65b06` のみ。ここに無いIDでは投稿できません |
 | `OPENAI_API_KEY` | AI機能に必要 | OpenAIのAPIキー(AIアシスタントで使用) |

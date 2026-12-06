@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { GeoPanel } from "./geomap";
 import { FEATURES, FEATURE_GROUPS } from "@/lib/features";
+import { VIEWER_PERMISSIONS, viewerCan } from "@/lib/viewer-permissions";
 import { api, fmt, fmtFull, ago, remaining, isBanned, typeInfo, STATUS_TONE, Icon, Badge, Avatar, Switch, Seg, Empty, Skeleton, ErrorBox, SearchBox, Drawer, useUI, useLoad, useDebounced } from "./ui";
 
 /* =========================================================
@@ -35,10 +36,10 @@ export function Dashboard({ go }) {
       <Stat icon="flag" tone="amber" label="未対応の報告・通報" value={unresolved} onClick={() => go("reports")} />
     </div>
     <div className="grid g2">
-      {[["login_enabled", "ログイン"], ["register_enabled", "新規アカウント作成"], ["admin_login_enabled", "管理者ログイン"], ["server_enabled", "サーバー全体"]].map(([k, label]) => (
+      {d.configured.filter(({ key }) => !key.startsWith("feature_")).map(({ key: k, feature: label, status }) => (
         <div key={k} className="card card-pad row" style={{ justifyContent: "space-between" }}>
-          <div><div style={{ fontWeight: 700 }}>{label}</div><div className="sub">{s[k] === false ? "現在停止しています" : "通常どおり利用できます"}</div></div>
-          <div className="row"><Badge tone={s[k] === false ? "red" : "green"} dot>{s[k] === false ? "停止中" : "稼働中"}</Badge><button className="btn sm" onClick={() => go("settings")}>変更</button></div>
+          <div style={{ fontWeight: 700 }}>{label}</div>
+          <div className="row"><Badge tone={status === "停止" ? "red" : "green"} dot>{status}</Badge><button className="btn sm" onClick={() => go("settings")}>変更</button></div>
         </div>
       ))}
     </div>
@@ -519,6 +520,16 @@ export function Settings() {
     <Control title="管理者のログイン" desc="停止すると admin / developer もGatherにログインできなくなります(管理サイトは使えます)" enabledKey="admin_login_enabled" msgKey="admin_login_disabled_message" s={s} put={put} warn="admin / developer もGatherにログインできなくなります。管理サイトからいつでも再開できます。" />
     <Control title="サーバー全体(全通信を拒否)" desc="停止するとGather APIへのすべてのリクエスト(ログイン済みの利用・読み込み・IP確認を含む)を拒否し、メンテナンス表示にします" enabledKey="server_enabled" msgKey="server_disabled_message" s={s} put={put} warn="Gather APIへのすべての通信が拒否され、全ユーザーが利用できなくなります。管理サイトは使えるので、ここから再開できます。" />
     <FeatureSettings s={s} put={put} />
+    <section className="card card-pad">
+      <div className="card-head"><h2>閲覧専用の表示範囲</h2></div>
+      {Object.entries(VIEWER_PERMISSIONS).map(([key, { label }]) => (
+        <label className="feat" key={key}>
+          <span>{label}</span>
+          <input type="checkbox" checked={viewerCan(s, key)} disabled={loading}
+            onChange={(event) => put(key, event.target.checked)} />
+        </label>
+      ))}
+    </section>
     <div className="notice info"><Icon name="info" />変更はGather APIに反映されます(最大5秒ほどの遅れがあります)。停止・再開はAxiomの機能ステータスにも自動で記録されます。</div>
   </>;
 }
@@ -550,7 +561,7 @@ export function Geo({ go }) {
 /* =========================================================
    機能ステータス(Axiomにログを残す)
    ========================================================= */
-const FEATURE_LIST = ["いいね", "リポスト", "ブックマーク", "投稿", "返信", "DM", "フォロー", "通知", "チャット", "ポイント・スタンプ", "画像アップロード", "アンケート", "ログイン", "新規アカウント作成"];
+const FEATURE_LIST = ["いいね", "リポスト", "ブックマーク", "投稿", "返信", "DM", "フォロー", "通知", "チャット", "ポイント・スタンプ", "画像アップロード", "アンケート", "ログイン", "管理者ログイン", "新規アカウント作成", "サーバー全体"];
 const STATUS_LIST = ["停止", "復旧", "不具合", "調査中", "メンテナンス"];
 export function Status() {
   const { toast } = useUI();
@@ -578,8 +589,15 @@ export function Status() {
       </div>
     </div>
     <div className="card card-pad">
-      <div className="card-head"><div><h2>現在の状況</h2><div className="sub">機能ごとの最新の記録</div></div><button className="btn sm" onClick={reload}><Icon name="refresh" size={14} />更新</button></div>
+      <div className="card-head"><h2>サービスの稼働設定</h2><button className="btn sm" onClick={reload}><Icon name="refresh" size={14} />更新</button></div>
+      {data?.configured && <div className="grid g3">{data.configured.map(({ key, feature, status }) => (
+        <div key={key} className="check"><b>{feature}</b><Badge tone={status === "停止" ? "red" : "green"} dot>{status}</Badge></div>
+      ))}</div>}
+    </div>
+    <div className="card card-pad">
+      <div className="card-head"><h2>機能ごとの最新記録</h2></div>
       <ErrorBox text={error} />
+      <ErrorBox text={data?.historyError} />
       {loading && !data ? <Skeleton rows={3} /> : !data?.current?.length ? <Empty icon="activity" text="まだ記録がありません" /> : (
         <div className="grid g3">{data.current.map((e) => (
           <div key={e.feature} className="check" style={{ alignItems: "flex-start" }}>
