@@ -28,7 +28,7 @@ export default function Login() {
 
   return (
     <div className="login-wrap">
-      <form onSubmit={submit} className="card login-card">
+      <form method="post" onSubmit={submit} className="card login-card">
         <div className="logo">
           <div className="logo-mark">C</div>
           <h1 style={{ fontSize: 20, margin: 0 }}>Chanpro Gather 管理</h1>
@@ -36,7 +36,7 @@ export default function Login() {
         <div className="stack" style={{ textAlign: "left" }}>
           <label>ユーザー名<input className="input" name="username" autoComplete="username" maxLength={100} required autoFocus /></label>
           <label>ユーザーのパスワード<input className="input" name="password" type="password" autoComplete="current-password" maxLength={1024} required /></label>
-          <label>固定パスワード<input className="input" name="fixedPassword" type="password" autoComplete="off" maxLength={1024} required /></label>
+          <label>管理サイト用の固定パスワード<input className="input" name="fixedPassword" type="password" autoComplete="new-password" maxLength={1024} required /></label>
           {error && <div role="alert" className="notice err">{error}</div>}
           <button className="btn primary" disabled={busy}>{busy ? "確認中…" : "ログイン"}</button>
         </div>

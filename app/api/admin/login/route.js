@@ -33,24 +33,30 @@ export async function POST(req) {
   }
   const { username, password, fixedPassword } = (await req.json().catch(() => null)) || {};
   const role = accessForPassword(fixedPassword);
-  let userId;
+  let account;
   try {
-    userId = role && await authenticateAccount(db, username, password);
+    account = await authenticateAccount(db, username, password);
   } catch {
-    return NextResponse.json({ error: "認証サービスに接続できません" }, { status: 503 });
+    return NextResponse.json({ error: "Gather の認証情報を取得できません。管理サイトの Supabase 接続設定を確認してください。" }, { status: 503 });
   }
-  if (!userId) {
+  if (!account || !role || account.banned) {
+    const reason = !account ? "account_credentials" : !role ? "fixed_password" : "account_banned";
     f.n += 1;
     const locked = f.n >= MAX_FAILS;
     if (locked) { f.until = Date.now() + LOCK_MIN * 60000; await lockIp(m.ip); f.n = 0; }
     fails.set(m.ip, f);
     await new Promise((r) => setTimeout(r, 600));
-    await axiomIngest([{ type: "admin_login_failed", ...m, attempt: locked ? MAX_FAILS : f.n }, ...(locked ? [{ type: "admin_login_locked", ...m, reason: `${MAX_FAILS}回失敗のため${LOCK_MIN}分ロック` }] : [])]);
-    return NextResponse.json({ error: "ユーザー名、パスワード、固定パスワードを確認してください" }, { status: 401 });
+    await axiomIngest([{ type: "admin_login_failed", ...m, reason, attempt: locked ? MAX_FAILS : f.n }, ...(locked ? [{ type: "admin_login_locked", ...m, reason: `${MAX_FAILS}回失敗のため${LOCK_MIN}分ロック` }] : [])]);
+    const messages = {
+      account_credentials: "Gather 本体で使っているユーザー名とパスワードを確認してください。",
+      fixed_password: "管理サイト用の固定パスワードが一致しません。全権限用または閲覧専用の固定パスワードを入力してください。",
+      account_banned: "この Gather アカウントは利用停止中です。",
+    };
+    return NextResponse.json({ error: messages[reason] }, { status: reason === "account_banned" ? 403 : 401 });
   }
   fails.delete(m.ip);
-  await axiomIngest([{ type: "admin_login_success", ...m, user_id: userId, management_role: role }]);
+  await axiomIngest([{ type: "admin_login_success", ...m, user_id: account.id, management_role: role }]);
   const res = NextResponse.json({ ok: true, destination: role === "admin" ? "/admin" : "/viewer" });
-  res.cookies.set(COOKIE, signSession(role, userId), { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict", path: "/", maxAge: SESSION_TTL });
+  res.cookies.set(COOKIE, signSession(role, account.id), { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict", path: "/", maxAge: SESSION_TTL });
   return res;
 }
