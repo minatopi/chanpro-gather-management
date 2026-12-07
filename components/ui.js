@@ -6,6 +6,10 @@ export async function api(path, method = "GET", body) {
   const r = await fetch(path, { method, headers: body ? { "Content-Type": "application/json" } : undefined, body: body ? JSON.stringify(body) : undefined });
   const j = await r.json().catch(() => ({}));
   if (r.status === 401) { location.href = "/login"; throw new Error("ログインが必要です"); }
+  if (r.status === 403 && j.error === "forbidden") {
+    location.reload();
+    throw new Error();
+  }
   if (!r.ok) throw new Error(j.error || "エラーが発生しました");
   return j;
 }
@@ -118,6 +122,7 @@ export const useUI = () => useContext(Ctx);
 export function UIProvider({ children }) {
   const [toasts, setToasts] = useState([]); const [dlg, setDlg] = useState(null);
   const toast = useCallback((msg, tone = "ok") => {
+    if (!msg) return;
     const id = Math.random().toString(36).slice(2);
     setToasts((t) => [...t, { id, msg, tone }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3800);

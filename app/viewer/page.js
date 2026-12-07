@@ -1,2 +1,5 @@
-export { default } from "../admin/page";
-export const dynamic = "force-dynamic";
+import { redirect } from "next/navigation";
+
+export default function Viewer() {
+  redirect("/admin");
+}

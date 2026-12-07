@@ -37,7 +37,7 @@ export function PermissionEditor({ user }) {
   if (error) return <ErrorBox text={error} />;
   return <details className="card card-pad stack">
     <summary>管理サイト権限</summary>
-    {data?.permissions === null && saved === null && <p className="sub">個別設定なし。保存すると、このユーザーの既定の閲覧範囲が下の設定に切り替わります。</p>}
+    {data?.permissions === null && saved === null && <p className="sub">個別設定なし。許可する項目を選択して保存してください。</p>}
     {editable && !allEditable && <p className="sub">自分が保持している権限を変更できます。</p>}
     <fieldset disabled={!editable || busy} style={{ border: 0, padding: 0, margin: 0 }}>
       {editable && <div className="row">

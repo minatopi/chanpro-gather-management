@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Assistant } from "@/components/ai";
 import { Logs } from "@/components/logs";
 import { Images } from "@/components/images";
+import { canOpenPage } from "@/lib/management-permissions";
 import { PermissionContext } from "@/components/management-access";
 import { UIProvider, Icon, api } from "@/components/ui";
 import { Dashboard, Users, Bans, Reports, Settings, Geo, Status, PostAs, Analytics, Audit } from "@/components/views";
@@ -26,11 +27,13 @@ const NAV = [
 const TABS = ["dashboard", "users", "logs", "settings"]; // スマホの下タブ(それ以外は「メニュー」から)
 const logout = () => api("/api/admin/logout", "POST").then(() => (location.href = "/login"));
 
-export default function AdminClient({ permissions, legacy }) {
+export default function AdminClient({ permissions, loadError }) {
   const [view, setView] = useState("dashboard"); const [params, setParams] = useState({}); const [menu, setMenu] = useState(false);
-  const go = (v, p = {}) => { setParams(p); setView(v); setMenu(false); window.scrollTo({ top: 0 }); };
-  const cur = NAV.find(([key]) => key === view) || NAV[0];
-  const View = cur[4];
+  const available = NAV.filter(([key]) => canOpenPage((permission) => permissions.includes(permission), key));
+  const tabs = TABS.filter((key) => available.some(([page]) => page === key));
+  const go = (v, p = {}) => { if (!available.some(([key]) => key === v)) return; setParams(p); setView(v); setMenu(false); window.scrollTo({ top: 0 }); };
+  const cur = available.find(([key]) => key === view) || available[0];
+  const View = cur?.[4];
 
   // スマホ: 表の各セルに見出しラベルを付ける(カード表示にするため)
   useEffect(() => {
@@ -49,26 +52,26 @@ export default function AdminClient({ permissions, legacy }) {
         <aside className="side">
           <div className="logo"><div className="logo-mark">C</div><div><b>Chanpro</b><small>Admin Console</small></div></div>
           <nav className="nav">
-            {NAV.map(([k, label, icon]) => <button key={k} className={view === k ? "active" : ""} onClick={() => go(k)}><Icon name={icon} />{label}</button>)}
+            {available.map(([k, label, icon]) => <button key={k} className={cur?.[0] === k ? "active" : ""} onClick={() => go(k)}><Icon name={icon} />{label}</button>)}
           </nav>
           <div className="side-foot"><div className="nav"><button onClick={logout}><Icon name="logout" />ログアウト</button></div></div>
         </aside>
         <div className="content">
-          <header className="topbar"><div><h1>{cur[1]}</h1><p>{cur[3]}</p></div></header>
-          <main className="page"><View key={view + JSON.stringify(params)} go={go} params={params} legacy={view === "dashboard" ? legacy : null} /></main>
+          {cur && <header className="topbar"><div><h1>{cur[1]}</h1><p>{cur[3]}</p></div></header>}
+          <main className="page">{loadError ? <p role="alert" className="notice err">{loadError}</p> : View ? <View key={cur[0] + JSON.stringify(params)} go={go} params={params} /> : <p>表示できる項目はありません。</p>}</main>
         </div>
       </div>
 
       {/* スマホ: 下タブ + メニューシート */}
       <nav className="tabbar">
-        {TABS.map((k) => { const n = NAV.find((x) => x[0] === k); return <button key={k} className={view === k ? "active" : ""} onClick={() => go(k)}><Icon name={n[2]} size={21} /><span>{n[1].replace("アクセスログ", "ログ")}</span></button>; })}
-        <button className={!TABS.includes(view) || menu ? "active" : ""} onClick={() => setMenu(true)}><Icon name="list" size={21} /><span>メニュー</span></button>
+        {tabs.map((k) => { const n = NAV.find((x) => x[0] === k); return <button key={k} className={cur?.[0] === k ? "active" : ""} onClick={() => go(k)}><Icon name={n[2]} size={21} /><span>{n[1].replace("アクセスログ", "ログ")}</span></button>; })}
+        <button className={!tabs.includes(cur?.[0]) || menu ? "active" : ""} onClick={() => setMenu(true)}><Icon name="list" size={21} /><span>メニュー</span></button>
       </nav>
       {menu && (
         <div className="overlay sheet-wrap" onMouseDown={(e) => e.target === e.currentTarget && setMenu(false)}>
           <div className="sheet">
             <div className="sheet-head"><b>メニュー</b><button className="btn ghost sm" onClick={() => setMenu(false)}><Icon name="x" /></button></div>
-            <div className="sheet-grid">{NAV.map(([k, label, icon]) => <button key={k} className={`sheet-item ${view === k ? "active" : ""}`} onClick={() => go(k)}><Icon name={icon} size={22} /><span>{label}</span></button>)}</div>
+            <div className="sheet-grid">{available.map(([k, label, icon]) => <button key={k} className={`sheet-item ${cur?.[0] === k ? "active" : ""}`} onClick={() => go(k)}><Icon name={icon} size={22} /><span>{label}</span></button>)}</div>
             <button className="btn" style={{ width: "100%", marginTop: 12 }} onClick={logout}><Icon name="logout" size={16} />ログアウト</button>
           </div>
         </div>

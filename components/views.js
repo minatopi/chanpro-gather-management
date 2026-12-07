@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { GeoPanel } from "./geomap";
 import { FEATURES, FEATURE_GROUPS } from "@/lib/features";
 import { PermissionEditor, useAllowed } from "./management-access";
-import { VIEWER_PERMISSIONS, viewerCan } from "@/lib/viewer-permissions";
+import { canOpenPage } from "@/lib/management-permissions";
 import { api, fmt, fmtFull, ago, remaining, isBanned, typeInfo, STATUS_TONE, Icon, Badge, Avatar, Switch, Seg, Empty, Skeleton, ErrorBox, SearchBox, Drawer, useUI, useLoad, useDebounced } from "./ui";
 
 /* =========================================================
@@ -20,15 +20,9 @@ function Stat({ icon, tone, label, value, onClick, hint }) {
   );
 }
 
-export function Dashboard({ go, legacy }) {
-  const allowed = useAllowed()("stats");
-  const { data: d, loading, error, reload } = useLoad(() => allowed ? api("/api/admin/stats") : Promise.resolve(null), [allowed]);
-  if (!allowed) return <><div className="grid g4">
-    <Stat icon="users" tone="blue" label="ユーザー数" onClick={() => go("users")} />
-    <Stat icon="ban" tone="red" label="BAN中アカウント" onClick={() => go("users", { filter: "banned" })} />
-    <Stat icon="shield" tone="violet" label="有効なIP/端末BAN" onClick={() => go("bans")} />
-    <Stat icon="flag" tone="amber" label="未対応の報告・通報" onClick={() => go("reports")} />
-  </div><ErrorBox text="ダッシュボードの詳細を閲覧する権限がありません。" />{legacy}</>;
+export function Dashboard({ go }) {
+  const allows = useAllowed();
+  const { data: d, loading, error, reload } = useLoad(() => api("/api/admin/stats"));
   if (loading && !d) return <Skeleton rows={5} />;
   if (error) return <ErrorBox text={error} />;
   const s = d.settings || {};
@@ -36,28 +30,28 @@ export function Dashboard({ go, legacy }) {
   const max = Math.max(1, ...(d.activity || []).map((a) => Number(a.n) || 0));
   const unresolved = (d.openReports || 0) + (d.openUserReports || 0);
   return <>
-    {stoppedFeatures.length > 0 && <div className="notice warn"><Icon name="alert" /><span>停止中の機能({stoppedFeatures.length}): {stoppedFeatures.map((f) => f.label).join("・")} <button className="btn sm" style={{ marginLeft: 8 }} onClick={() => go("settings")}>停止設定を開く</button></span></div>}
+    {stoppedFeatures.length > 0 && <div className="notice warn"><Icon name="alert" /><span>停止中の機能({stoppedFeatures.length}): {stoppedFeatures.map((f) => f.label).join("・")} {canOpenPage(allows, "settings") && <button className="btn sm" style={{ marginLeft: 8 }} onClick={() => go("settings")}>停止設定を開く</button>}</span></div>}
     <div className="grid g4">
-      <Stat icon="users" tone="blue" label="ユーザー数" value={d.users} hint={`公式バッジ ${d.verified ?? "-"}人`} onClick={() => go("users")} />
-      <Stat icon="ban" tone="red" label="BAN中アカウント" value={d.banned} onClick={() => go("users", { filter: "banned" })} />
-      <Stat icon="shield" tone="violet" label="有効なIP/端末BAN" value={d.ipBans} onClick={() => go("bans")} />
-      <Stat icon="flag" tone="amber" label="未対応の報告・通報" value={unresolved} onClick={() => go("reports")} />
+      <Stat icon="users" tone="blue" label="ユーザー数" value={d.users} hint={`公式バッジ ${d.verified ?? "-"}人`} onClick={canOpenPage(allows, "users") ? () => go("users") : undefined} />
+      <Stat icon="ban" tone="red" label="BAN中アカウント" value={d.banned} onClick={canOpenPage(allows, "users") ? () => go("users", { filter: "banned" }) : undefined} />
+      <Stat icon="shield" tone="violet" label="有効なIP/端末BAN" value={d.ipBans} onClick={canOpenPage(allows, "bans") ? () => go("bans") : undefined} />
+      <Stat icon="flag" tone="amber" label="未対応の報告・通報" value={unresolved} onClick={canOpenPage(allows, "reports") ? () => go("reports") : undefined} />
     </div>
     <div className="grid g2">
       {d.configured.filter(({ key }) => !key.startsWith("feature_")).map(({ key: k, feature: label, status }) => (
         <div key={k} className="card card-pad row" style={{ justifyContent: "space-between" }}>
           <div style={{ fontWeight: 700 }}>{label}</div>
-          <div className="row"><Badge tone={status === "停止" ? "red" : "green"} dot>{status}</Badge><button className="btn sm" onClick={() => go("settings")}>変更</button></div>
+          <div className="row"><Badge tone={status === "停止" ? "red" : "green"} dot>{status}</Badge>{canOpenPage(allows, "settings") && <button className="btn sm" onClick={() => go("settings")}>変更</button>}</div>
         </div>
       ))}
     </div>
     <div className="card card-pad">
-      <div className="card-head"><div><h2>管理サイトのログイン履歴</h2><div className="sub">直近5件</div></div><button className="btn sm" onClick={() => go("logs", { kind: "admin" })}>すべて見る</button></div>
+      <div className="card-head"><div><h2>管理サイトのログイン履歴</h2><div className="sub">直近5件</div></div>{canOpenPage(allows, "logs") && <button className="btn sm" onClick={() => go("logs", { kind: "admin" })}>すべて見る</button>}</div>
       {!d.adminLogins ? <div className="sub">Axiomを読み込めないため表示できません</div> : !d.adminLogins.length ? <div className="sub">記録なし</div> : <div className="stack">{d.adminLogins.map((e, i) => (
         <div key={i} className="row" style={{ gap: 10 }}><Badge tone={e.type === "admin_login_success" ? "green" : "red"} dot>{e.type === "admin_login_success" ? "成功" : "失敗"}</Badge><span className="mono">{e.ip}</span><span className="sub">{[e.country, e.city].filter(Boolean).join(" / ")}</span><span className="sub" style={{ marginLeft: "auto" }}>{ago(e._time)}</span></div>))}</div>}
     </div>
     <div className="card card-pad">
-      <div className="card-head"><div><h2>機能の状況</h2><div className="sub">「機能ステータス」で記録した最新の状態</div></div><button className="btn sm" onClick={() => go("status")}>記録・履歴</button></div>
+      <div className="card-head"><div><h2>機能の状況</h2><div className="sub">「機能ステータス」で記録した最新の状態</div></div>{canOpenPage(allows, "status") && <button className="btn sm" onClick={() => go("status")}>記録・履歴</button>}</div>
       {!d.featureStatus ? <div className="sub">Axiomを読み込めないため表示できません</div>
         : !d.featureStatus.length ? <div className="row"><Badge tone="green" dot>記録なし(すべて通常)</Badge></div>
         : <div className="row">{d.featureStatus.map((e) => <span key={e.feature} title={e.message || ""} className="row" style={{ gap: 6 }}><b>{e.feature}</b><Badge tone={STATUS_TONE[e.status] || "gray"} dot>{e.status}</Badge><span className="sub">{ago(e._time)}</span></span>)}</div>}
@@ -80,6 +74,7 @@ const BAN_PRESETS = [["1時間", 60], ["1日", 1440], ["7日", 10080], ["30日",
 
 
 function PostHogSection({ user, go }) {
+  const allows = useAllowed();
   const [days, setDays] = useState(30);
   const { data: d, loading, error, reload } = useLoad(() => api(`/api/admin/posthog?userId=${user.id}&username=${encodeURIComponent(user.username)}&days=${days}`), [user.id, days]);
   const props = d?.person?.properties || {};
@@ -93,7 +88,7 @@ function PostHogSection({ user, go }) {
         <Seg value={days} onChange={setDays} options={[[7, "7日"], [30, "30日"], [90, "90日"]]} />
         <button className="btn sm" onClick={reload}><Icon name="refresh" size={14} /></button>
         {d?.personUrl && <a className="btn sm" href={d.personUrl} target="_blank" rel="noreferrer">PostHogで開く</a>}
-        <button className="btn sm ghost" onClick={() => go("logs", { username: user.username })}>Axiomのログ</button>
+        {canOpenPage(allows, "logs") && <button className="btn sm ghost" onClick={() => go("logs", { username: user.username })}>Axiomのログ</button>}
       </div>
       {loading && !d ? <Skeleton rows={3} /> : error ? <ErrorBox text={error} /> : <div className="stack">
         {d.errors?.length > 0 && <div className="notice warn"><Icon name="alert" /><span>一部取得できませんでした: {d.errors.join(" / ")}</span></div>}
@@ -139,7 +134,7 @@ function UserIps({ user, go }) {
               <div className="sub">最終 {ago(x.last)} ・初回 {fmt(x.first)} ・{x.n}回</div>
               {d.shared[x.ip] && <div className="row" style={{ gap: 6, marginTop: 4 }}><Badge tone="amber">同じIPのアカウント</Badge>{d.shared[x.ip].map((o) => <button key={o.id} className="btn sm ghost" onClick={() => go("users", { q: o.username })}>{o.username}</button>)}</div>}
             </div>
-            <button className="btn sm soft-danger" disabled={!allows("POST ip-bans")} onClick={() => ban(x.ip)}>BAN</button>
+            {allows("POST ip-bans") && <button className="btn sm soft-danger" onClick={() => ban(x.ip)}>BAN</button>}
           </div>))}
       </div>}
     </section>
@@ -185,10 +180,10 @@ function UserPanel({ user: initial, onClose, onChanged, go }) {
         <div className="sec-title">権限・バッジ</div>
         <div className="stack">
           <div className="field"><label>ロール</label>
-            <select className="select" value={u.role} disabled={busy || !allows("user-role")} onChange={(e) => patch({ role: e.target.value }, "ロールを変更しました")}>
+            {allows("user-role") ? <select className="select" value={u.role} disabled={busy} onChange={(e) => patch({ role: e.target.value }, "ロールを変更しました")}>
               <option value="user">user(一般)</option><option value="admin">admin(管理者)</option><option value="developer">developer(開発者)</option>
-            </select></div>
-          <div className="check"><div><b>公式バッジ</b><span>認証済みマークを表示し、限定投稿を利用可能にします</span></div><Switch checked={!!u.verified} disabled={busy || !allows("user-badge")} onChange={(v) => patch({ verified: v }, v ? "公式バッジを付与しました" : "公式バッジを外しました")} /></div>
+            </select> : <span>{u.role}</span>}</div>
+          <div className="check"><div><b>公式バッジ</b><span>認証済みマークを表示し、限定投稿を利用可能にします</span></div>{allows("user-badge") ? <Switch checked={!!u.verified} disabled={busy} onChange={(v) => patch({ verified: v }, v ? "公式バッジを付与しました" : "公式バッジを外しました")} /> : <span>{u.verified ? "あり" : "なし"}</span>}</div>
         </div>
       </section>
       <section>
@@ -196,12 +191,12 @@ function UserPanel({ user: initial, onClose, onChanged, go }) {
         {banned ? (
           <div className="stack">
             <div className="notice err"><Icon name="ban" />BAN中({remaining(u.ban_until).text} / {fmtFull(u.ban_until)}まで)</div>
-            <button className="btn" disabled={busy || !allows("account-unban")} onClick={() => patch({ banMinutes: 0 }, "BANを解除しました")}>BANを解除する</button>
+            {allows("account-unban") && <button className="btn" disabled={busy} onClick={() => patch({ banMinutes: 0 }, "BANを解除しました")}>BANを解除する</button>}
           </div>
         ) : (
-          <div className="row">{BAN_PRESETS.map(([l, m]) => <button key={l} className="btn sm soft-danger" disabled={busy || !allows("account-ban")} onClick={() => ban(l, m)}>{l}</button>)}</div>
+          allows("account-ban") && <div className="row">{BAN_PRESETS.map(([l, m]) => <button key={l} className="btn sm soft-danger" disabled={busy} onClick={() => ban(l, m)}>{l}</button>)}</div>
         )}
-        <button className="btn primary" style={{ marginTop: 12, width: "100%" }} onClick={() => go("bans", { username: u.username })}><Icon name="shield" size={16} />IP・端末もまとめてBAN(芋づる式)へ</button>
+        {canOpenPage(allows, "bans") && <button className="btn primary" style={{ marginTop: 12, width: "100%" }} onClick={() => go("bans", { username: u.username })}><Icon name="shield" size={16} />IP・端末もまとめてBAN(芋づる式)へ</button>}
       </section>
       <section>
         <div className="sec-title">ポイント・状態</div>
@@ -264,6 +259,7 @@ const DURATIONS = [["1時間", 60], ["1日", 1440], ["7日", 10080], ["30日", 4
 
 function UserBanCard({ initialUsername, onDone }) {
   const allows = useAllowed();
+  const canBan = allows("ban-preview") || allows("POST user-ban");
   const { toast, confirm } = useUI();
   const [f, setF] = useState({ username: initialUsername || "", minutes: 1440, reason: "", withIp: allows("ban-ip"), withDevice: allows("ban-device"), cascade: allows("ban-cascade") && allows("ban-device"), ipSource: "both" });
   const [plan, setPlan] = useState(null); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
@@ -278,25 +274,25 @@ function UserBanCard({ initialUsername, onDone }) {
     if (!(await confirm({ title: `${f.username} のBANを解除しますか?`, body: "このユーザー名で作成したIP・端末BANと、同じ端末のアカウントBANをまとめて解除します。", okText: "解除する" }))) return;
     try { const j = await api("/api/admin/user-ban", "DELETE", { username: f.username }); toast(`解除しました(BAN行${j.result.removed}件 / アカウント${j.result.accounts}件)`); setPlan(null); onDone(); } catch (e) { toast(e.message, "err"); }
   };
-  const Opt = ({ k, title, desc }) => <div className="check"><div><b>{title}</b><span>{desc}</span></div><Switch checked={f[k]} disabled={!allows({ withIp: "ban-ip", withDevice: "ban-device", cascade: "ban-cascade" }[k]) || (k === "cascade" && !allows("ban-device"))} onChange={(v) => set(k, v)} /></div>;
+  const Opt = ({ k, title, desc }) => allows({ withIp: "ban-ip", withDevice: "ban-device", cascade: "ban-cascade" }[k]) && (k !== "cascade" || allows("ban-device")) && <div className="check"><div><b>{title}</b><span>{desc}</span></div><Switch checked={f[k]} onChange={(v) => set(k, v)} /></div>;
   return (
     <div className="card card-pad">
       <div className="card-head"><div><h2>ユーザー名でBAN</h2><div className="sub">アカウント・過去のIP・端末をまとめて停止し、同じ端末のアカウントも芋づる式にBANします</div></div></div>
       <div className="grid g3" style={{ marginBottom: 14 }}>
         <div className="field"><label>ユーザー名(完全一致)</label><input className="input" value={f.username} onChange={(e) => set("username", e.target.value)} placeholder="username" /></div>
-        <div className="field"><label>期間</label><select className="select" value={f.minutes} onChange={(e) => set("minutes", e.target.value)}>{DURATIONS.map(([l, m]) => <option key={l} value={m}>{l}</option>)}</select></div>
-        <div className="field"><label>理由(任意)</label><input className="input" value={f.reason} onChange={(e) => set("reason", e.target.value)} placeholder="スパム投稿 など" /></div>
+        {canBan && <><div className="field"><label>期間</label><select className="select" value={f.minutes} onChange={(e) => set("minutes", e.target.value)}>{DURATIONS.map(([l, m]) => <option key={l} value={m}>{l}</option>)}</select></div>
+        <div className="field"><label>理由(任意)</label><input className="input" value={f.reason} onChange={(e) => set("reason", e.target.value)} placeholder="スパム投稿 など" /></div></>}
       </div>
-      <div className="stack">
+      {canBan && <div className="stack">
         <Opt k="withIp" title="過去30日のIPもBAN" desc="ユーザーのIP履歴(DB)・PostHogのPerson・Axiomのログから集めます" />
         {f.withIp && <div className="row" style={{ paddingLeft: 4 }}><span className="sub">IPの取得元</span><Seg value={f.ipSource} onChange={(v) => set("ipSource", v)} options={[["both", "すべて"], ["db", "DBのIP履歴"], ["posthog", "PostHog"], ["axiom", "Axiom"]]} /></div>}
         <Opt k="withDevice" title="端末をBAN" desc="この端末からの新規作成・ログインを止めます" />
         <Opt k="cascade" title="同じ端末のアカウントも芋づる式にBAN" desc="共有端末の別アカウントも順にたどります(最大50件)" />
-      </div>
+      </div>}
       <div className="row" style={{ marginTop: 16 }}>
-        <button className="btn primary" disabled={busy || !f.username.trim() || !allows("ban-preview")} onClick={preview}>対象をプレビュー</button>
+        {allows("ban-preview") && <button className="btn primary" disabled={busy || !f.username.trim()} onClick={preview}>対象をプレビュー</button>}
         {!allows("ban-preview") && allows("POST user-ban") && <button className="btn danger" disabled={busy || !f.username.trim()} onClick={run}>BANを実行</button>}
-        <button className="btn soft-danger" disabled={!f.username.trim() || !allows("DELETE user-ban")} onClick={unban}>このユーザーのBANを解除</button>
+        {allows("DELETE user-ban") && <button className="btn soft-danger" disabled={!f.username.trim()} onClick={unban}>このユーザーのBANを解除</button>}
       </div>
       <div style={{ marginTop: 12 }}><ErrorBox text={err} /></div>
       {plan && (
@@ -306,7 +302,7 @@ function UserBanCard({ initialUsername, onDone }) {
           <div><div className="sec-title">端末({plan.devices.length})</div>{plan.devices.length ? plan.devices.map((d) => <span key={d} className="chip">{d}</span>) : <span className="sub">なし</span>}</div>
           {plan.warnings.map((w, i) => <div key={i} className="notice warn"><Icon name="alert" />{w}</div>)}
           <div className="notice info"><Icon name="info" />共有Wi-Fiや携帯回線のIPをBANすると、無関係な人も巻き込みます。</div>
-          <div><button className="btn danger" disabled={busy || !allows("POST user-ban")} onClick={run}>この内容でBANを実行</button></div>
+          <div>{allows("POST user-ban") && <button className="btn danger" disabled={busy} onClick={run}>この内容でBANを実行</button>}</div>
         </div>
       )}
     </div>
@@ -349,7 +345,7 @@ export function Bans({ params }) {
             <td><div><b>{b.username || "(手動)"}</b></div><div className="mono sub">{b.ip_hash.slice(0, 18)}…</div></td>
             <td className="hide-sm" style={{ maxWidth: 280 }}>{b.reason}</td>
             <td><Badge tone={r.tone}>{r.text}</Badge></td>
-            <td style={{ textAlign: "right" }}><button className="btn sm" disabled={!allows("DELETE ip-bans")} onClick={() => del(b)}>解除</button></td>
+            <td style={{ textAlign: "right" }}>{allows("DELETE ip-bans") && <button className="btn sm" onClick={() => del(b)}>解除</button>}</td>
           </tr>); })}</tbody>
       </table></div>
     )}</>}
@@ -391,7 +387,7 @@ function UserReports({ go }) {
         <div className="row"><Badge tone="red">通報対象</Badge><b>{r.target_name || "(不明)"}</b><span className="sub">通報者: {r.reporter_name || "(不明)"}</span><span className="sub" style={{ marginLeft: "auto" }} title={fmtFull(r.created_at)}>{ago(r.created_at)}</span></div>
         <div className="item-body">{r.reason}</div>
         {r.post_id && <div className="sub">対象の投稿ID: <span className="mono">{r.post_id}</span></div>}
-        <div className="row">{allows("PATCH user-reports") && st === "open" && <button className="btn sm primary" onClick={() => resolve(r.id)}>対応済みにする</button>}{r.target_name && <button className="btn sm" onClick={() => go("users", { q: r.target_name })}>ユーザーを開く</button>}{r.target_name && <button className="btn sm soft-danger" onClick={() => go("bans", { username: r.target_name })}>BAN管理へ</button>}</div>
+        <div className="row">{allows("PATCH user-reports") && st === "open" && <button className="btn sm primary" onClick={() => resolve(r.id)}>対応済みにする</button>}{r.target_name && allows("users") && <button className="btn sm" onClick={() => go("users", { q: r.target_name })}>ユーザーを開く</button>}{r.target_name && canOpenPage(allows, "bans") && <button className="btn sm soft-danger" onClick={() => go("bans", { username: r.target_name })}>BAN管理へ</button>}</div>
       </div>))}
   </>;
 }
@@ -399,7 +395,7 @@ export function Reports({ go }) {
   const allows = useAllowed();
   const [tab, setTab] = useState("gather");
   const options = [["gather", "ユーザーからの報告", "reports"], ["user", "ユーザー・投稿の通報", "user-reports"]].filter(([, , key]) => allows(key));
-  if (!options.length) return <ErrorBox text="報告・通報を閲覧する権限がありません。" />;
+  if (!options.length) return null;
   const current = options.some(([key]) => key === tab) ? tab : options[0]?.[0];
   return <>{options.length > 1 && <Seg value={current} onChange={setTab} options={options} />}{current === "gather" ? <GatherReports /> : <UserReports go={go} />}</>;
 }
@@ -477,10 +473,10 @@ function Control({ title, desc, enabledKey, msgKey, s, put, warn }) {
     <div className="card card-pad stack">
       <div className="row" style={{ justifyContent: "space-between", flexWrap: "nowrap" }}>
         <div><div className="row"><h2 style={{ fontSize: 16 }}>{title}</h2><Badge tone={on ? "green" : "red"} dot>{on ? "稼働中" : "停止中"}</Badge></div><div className="sub" style={{ marginTop: 4 }}>{desc}</div></div>
-        <Switch checked={on} disabled={!allows("setting:" + enabledKey)} onChange={toggle} />
+        {allows("setting:" + enabledKey) && <Switch checked={on} onChange={toggle} />}
       </div>
       <div className="field"><label>停止中にユーザーへ表示するメッセージ</label>
-        <div className="row" style={{ flexWrap: "nowrap" }}><input className="input" value={msg} disabled={!allows("setting:" + msgKey)} onChange={(e) => setMsg(e.target.value)} placeholder="メンテナンス中です" /><button className="btn primary" disabled={!dirty || !allows("setting:" + msgKey)} onClick={() => put(msgKey, msg)}>保存</button></div></div>
+        {allows("setting:" + msgKey) ? <div className="row" style={{ flexWrap: "nowrap" }}><input className="input" value={msg} onChange={(e) => setMsg(e.target.value)} placeholder="メンテナンス中です" /><button className="btn primary" disabled={!dirty} onClick={() => put(msgKey, msg)}>保存</button></div> : <span>{s[msgKey] || "既定のメッセージ"}</span>}</div>
     </div>
   );
 }
@@ -513,12 +509,12 @@ function FeatureSettings({ s, put }) {
                 <div style={{ minWidth: 0 }}>
                   <div className="row" style={{ gap: 8 }}><b>{f.label}</b>{!on && <Badge tone="red" dot>停止中</Badge>}</div>
                   <div className="sub">{f.desc}</div>
-                  {!on && <div className="row" style={{ marginTop: 8, flexWrap: "nowrap" }}>
-                    <input className="input" value={cur} disabled={!allows("setting:" + mk)} onChange={(e) => setDrafts({ ...drafts, [mk]: e.target.value })} placeholder="停止中に表示するメッセージ(空欄なら既定の文)" />
-                    <button className="btn sm primary" disabled={cur === (s[mk] || "") || !allows("setting:" + mk)} onClick={() => put(mk, cur)}>保存</button>
+                  {!on && allows("setting:" + mk) && <div className="row" style={{ marginTop: 8, flexWrap: "nowrap" }}>
+                    <input className="input" value={cur} onChange={(e) => setDrafts({ ...drafts, [mk]: e.target.value })} placeholder="停止中に表示するメッセージ(空欄なら既定の文)" />
+                    <button className="btn sm primary" disabled={cur === (s[mk] || "")} onClick={() => put(mk, cur)}>保存</button>
                   </div>}
                 </div>
-                <Switch checked={on} disabled={!allows("setting:feature_" + f.key)} onChange={(v) => toggle(f, v)} />
+                {allows("setting:feature_" + f.key) && <Switch checked={on} onChange={(v) => toggle(f, v)} />}
               </div>
             );
           })}
@@ -543,16 +539,6 @@ export function Settings() {
     <Control title="管理者のログイン" desc="停止すると admin / developer もGatherにログインできなくなります(管理サイトは使えます)" enabledKey="admin_login_enabled" msgKey="admin_login_disabled_message" s={s} put={put} warn="admin / developer もGatherにログインできなくなります。管理サイトからいつでも再開できます。" />
     <Control title="サーバー全体(全通信を拒否)" desc="停止するとGather APIへのすべてのリクエスト(ログイン済みの利用・読み込み・IP確認を含む)を拒否し、メンテナンス表示にします" enabledKey="server_enabled" msgKey="server_disabled_message" s={s} put={put} warn="Gather APIへのすべての通信が拒否され、全ユーザーが利用できなくなります。管理サイトは使えるので、ここから再開できます。" />
     <FeatureSettings s={s} put={put} />
-    <section className="card card-pad">
-      <div className="card-head"><h2>閲覧専用の表示範囲</h2></div>
-      {Object.entries(VIEWER_PERMISSIONS).map(([key, { label }]) => (
-        <label className="feat" key={key}>
-          <span>{label}</span>
-          <input type="checkbox" checked={viewerCan(s, key)} disabled={loading || !allows("setting:" + key)}
-            onChange={(event) => put(key, event.target.checked)} />
-        </label>
-      ))}
-    </section>
     <div className="notice info"><Icon name="info" />変更はGather APIに反映されます(最大5秒ほどの遅れがあります)。停止・再開はAxiomの機能ステータスにも自動で記録されます。</div>
   </>;
 }
@@ -562,6 +548,7 @@ export function Settings() {
    アクセスマップ(PostHog GeoIP)
    ========================================================= */
 export function Geo({ go }) {
+  const allows = useAllowed();
   const [mode, setMode] = useState("japan"); const [days, setDays] = useState(30); const [anon, setAnon] = useState(true);
   const { data, loading, error, reload } = useLoad(() => api(`/api/admin/geo?days=${days}`), [days]);
   const rows = (data?.rows || []).filter((r) => anon || r.username);
@@ -577,7 +564,7 @@ export function Geo({ go }) {
     <ErrorBox text={error} />
     {data && data.unresolved > 0 && data.resolved === 0 && <div className="notice warn"><Icon name="alert" /><span>PostHogのIDとSupabaseのユーザーを紐づけられず、すべて匿名になっています。PostHog側のID例: <span className="mono">{(data.unresolvedSample || []).join(" / ")}</span><br />フロントで <span className="mono">posthog.identify(user.id)</span> が呼ばれているか、IDの形式をご確認ください。</span></div>}
     {data && data.resolved > 0 && data.unresolved > 0 && <div className="sub">ユーザーに紐づけられなかった匿名アクセス: {data.unresolved}件(未ログイン・identify前のアクセスなど)</div>}
-    {loading && !data ? <Skeleton rows={6} /> : data && <GeoPanel rows={rows} mode={mode} onOpenUser={(name) => go("users", { q: name })} />}
+    {loading && !data ? <Skeleton rows={6} /> : data && <GeoPanel rows={rows} mode={mode} onOpenUser={allows("users") ? (name) => go("users", { q: name }) : undefined} />}
   </>;
 }
 
@@ -626,7 +613,7 @@ export function Status() {
         <div className="grid g3">{data.current.map((e) => (
           <div key={e.feature} className="check" style={{ alignItems: "flex-start" }}>
             <div style={{ minWidth: 0 }}><b>{e.feature}</b><div className="row" style={{ gap: 6, marginTop: 4 }}><Badge tone={STATUS_TONE[e.status] || "gray"} dot>{e.status}</Badge><span className="sub">{ago(e._time)}</span></div>{e.message && <span style={{ display: "block", marginTop: 4 }}>{e.message}</span>}</div>
-            <button className="btn sm" disabled={!allows("POST status-log")} onClick={() => quick(e.feature, e.status === "復旧" ? "停止" : "復旧")}>{e.status === "復旧" ? "停止を記録" : "復旧を記録"}</button>
+            {allows("POST status-log") && <button className="btn sm" onClick={() => quick(e.feature, e.status === "復旧" ? "停止" : "復旧")}>{e.status === "復旧" ? "停止を記録" : "復旧を記録"}</button>}
           </div>))}</div>)}
     </div>
     <div className="card card-pad">
@@ -677,20 +664,22 @@ export function PostAs() {
         <div className="row" style={{ gap: 12, flexWrap: "nowrap" }}><Avatar name={acct.username} src={acct.icon_url} size={44} /><div><div style={{ fontWeight: 800 }}>{acct.username} {acct.verified && <Badge tone="blue">公式</Badge>}</div><div className="sub mono">{acct.id}</div></div></div>
         {accounts.length > 1 && <select className="select" style={{ width: 200 }} value={acct.id} onChange={(e) => setUid(e.target.value)}>{accounts.map((a) => <option key={a.id} value={a.id}>{a.username}</option>)}</select>}
       </div>
+      {allows("POST post") && <>
       <div className="field"><label>投稿内容</label><textarea className="input" value={content} onChange={(e) => setContent(e.target.value)} placeholder="いまどうしてる?" /><div className="sub" style={{ textAlign: "right" }}>{content.length.toLocaleString()} / 100,000</div></div>
       <div className="field"><label>画像URL(任意)</label><input className="input" value={img} onChange={(e) => setImg(e.target.value)} placeholder="https://..." /></div>
       <div className="grid g2">
-        <div className="check"><div><b>限定投稿</b><span>{acct.verified ? "認証済みユーザーだけに公開" : "このアカウントは認証済みでないため無効です"}</span></div><Switch checked={limited && !!acct.verified} disabled={!acct.verified || !allows("post-limited")} onChange={setLimited} /></div>
-        <div className="check"><div><b>フォロワーに通知</b><span>通常の投稿と同じ通知を送ります</span></div><Switch checked={notify} disabled={!allows("post-notify")} onChange={setNotify} /></div>
+        {allows("post-limited") && <div className="check"><div><b>限定投稿</b><span>{acct.verified ? "認証済みユーザーだけに公開" : "このアカウントは認証済みでないため無効です"}</span></div><Switch checked={limited && !!acct.verified} disabled={!acct.verified } onChange={setLimited} /></div>}
+        {allows("post-notify") && <div className="check"><div><b>フォロワーに通知</b><span>通常の投稿と同じ通知を送ります</span></div><Switch checked={notify} onChange={setNotify} /></div>}
       </div>
-      <div><button className="btn primary" disabled={busy || !allows("POST post") || (!content.trim() && !img.trim())} onClick={submit}><Icon name="edit" size={16} />{acct.username} として投稿</button></div>
+      <div><button className="btn primary" disabled={busy || (!content.trim() && !img.trim())} onClick={submit}><Icon name="edit" size={16} />{acct.username} として投稿</button></div>
+      </>}
     </div>
     <div className="card card-pad">
       <div className="card-head"><div><h2>最近の投稿</h2><div className="sub">このアカウントの直近20件</div></div><button className="btn sm" onClick={reload}><Icon name="refresh" size={14} /></button></div>
       {!data.posts?.length ? <Empty icon="inbox" text="投稿はまだありません" /> : <div className="stack">{data.posts.map((p) => (
         <div key={p.id} className="check" style={{ alignItems: "flex-start" }}>
           <div style={{ minWidth: 0 }}><div className="row" style={{ gap: 6 }}><span className="sub" title={fmtFull(p.created_at)}>{ago(p.created_at)}</span>{p.is_limited && <Badge tone="violet">限定</Badge>}<Badge tone="gray">閲覧 {p.views || 0}</Badge></div><div className="post-prev" style={{ marginTop: 4 }}>{(p.content || "").slice(0, 200)}{(p.content || "").length > 200 ? "…" : ""}</div>{p.image_url && <div className="sub mono" style={{ wordBreak: "break-all" }}>{p.image_url}</div>}</div>
-          <button className="btn sm soft-danger" disabled={!allows("DELETE post")} onClick={() => del(p)}><Icon name="trash" size={14} /></button>
+          {allows("DELETE post") && <button className="btn sm soft-danger" onClick={() => del(p)}><Icon name="trash" size={14} /></button>}
         </div>))}</div>}
     </div>
   </>;
@@ -731,7 +720,7 @@ export function Analytics({ go }) {
   const t = d.totals || {}; const num = (v) => Number(v || 0).toLocaleString();
   const cards = [["access", "アクセス", "blue", "activity"], ["users", "アクティブユーザー", "green", "users"], ["login_ok", "ログイン成功", "green", "check"], ["login_fail", "ログイン失敗", "amber", "alert"], ["registered", "新規登録", "violet", "users"], ["errors", "APIエラー", "red", "alert"], ["posts", "投稿", "blue", "edit"], ["likes", "いいね", "green", "badge"]];
   return <>
-    <div className="row"><Seg value={hours} onChange={setHours} options={[[6, "6時間"], [24, "24時間"], [72, "3日"], [168, "7日"]]} /><button className="btn" onClick={reload}><Icon name="refresh" size={15} />更新</button><button className="btn primary" onClick={() => go("ai", { prompt: `直近${hours}時間のログを分析して、不審な点・エラー・ログイン失敗の傾向と、取るべき対応を教えてください。` })}><Icon name="sparkle" size={15} />AIで分析</button></div>
+    <div className="row"><Seg value={hours} onChange={setHours} options={[[6, "6時間"], [24, "24時間"], [72, "3日"], [168, "7日"]]} /><button className="btn" onClick={reload}><Icon name="refresh" size={15} />更新</button>{canOpenPage(allows, "ai") && <button className="btn primary" onClick={() => go("ai", { prompt: `直近${hours}時間のログを分析して、不審な点・エラー・ログイン失敗の傾向と、取るべき対応を教えてください。` })}><Icon name="sparkle" size={15} />AIで分析</button>}</div>
     {d.errors?.length > 0 && <div className="notice warn"><Icon name="alert" /><span>一部のログを取得できませんでした: {d.errors[0]}{d.errors.length > 1 ? ` ほか${d.errors.length - 1}件` : ""}</span></div>}
     <div className="grid g4">{cards.map(([k, label, tone, icon]) => <Stat key={k} icon={icon} tone={tone} label={label} value={num(t[k])} />)}</div>
     <div className="card card-pad"><div className="card-head"><div><h2>アクセス数の推移</h2><div className="sub">{d.bin}ごと</div></div></div><StackedBars rows={d.timeline} series={[{ key: "access", color: "#2f5bff", label: "アクセス" }]} /></div>
@@ -753,13 +742,13 @@ export function Analytics({ go }) {
       <div className="card card-pad"><div className="card-head"><h2>アクセスの多いIP</h2></div>
         {!d.topIps.length ? <Empty icon="globe" text="データなし" /> : <div className="table-wrap" style={{ boxShadow: "none" }}><table><thead><tr><th>IP</th><th style={{ textAlign: "right" }}>回数</th><th style={{ textAlign: "right" }}>ユーザー</th></tr></thead><tbody>{d.topIps.map((r) => <tr key={r.ip}><td className="mono">{r.ip}</td><td style={{ textAlign: "right" }}>{num(r.n)}</td><td style={{ textAlign: "right" }}>{r.users}</td></tr>)}</tbody></table></div>}</div>
       <div className="card card-pad"><div className="card-head"><div><h2>ログイン失敗が多いIP</h2><div className="sub">3回以上(総当たりの疑い)</div></div></div>
-        {!d.failIps.length ? <Empty icon="check" text="該当なし" /> : <div className="table-wrap" style={{ boxShadow: "none" }}><table><thead><tr><th>IP</th><th style={{ textAlign: "right" }}>失敗</th><th className="hide-sm" style={{ textAlign: "right" }}>名前数</th><th /></tr></thead><tbody>{d.failIps.map((r) => <tr key={r.ip}><td className="mono">{r.ip}<div className="sub">{ago(r.last)}</div></td><td style={{ textAlign: "right" }}>{num(r.n)}</td><td className="hide-sm" style={{ textAlign: "right" }}>{r.names}</td><td style={{ textAlign: "right" }}><button className="btn sm soft-danger" disabled={!allows("POST ip-bans")} onClick={() => banIp(r.ip)}>BAN</button></td></tr>)}</tbody></table></div>}</div>
+        {!d.failIps.length ? <Empty icon="check" text="該当なし" /> : <div className="table-wrap" style={{ boxShadow: "none" }}><table><thead><tr><th>IP</th><th style={{ textAlign: "right" }}>失敗</th><th className="hide-sm" style={{ textAlign: "right" }}>名前数</th><th /></tr></thead><tbody>{d.failIps.map((r) => <tr key={r.ip}><td className="mono">{r.ip}<div className="sub">{ago(r.last)}</div></td><td style={{ textAlign: "right" }}>{num(r.n)}</td><td className="hide-sm" style={{ textAlign: "right" }}>{r.names}</td><td style={{ textAlign: "right" }}>{allows("POST ip-bans") && <button className="btn sm soft-danger" onClick={() => banIp(r.ip)}>BAN</button>}</td></tr>)}</tbody></table></div>}</div>
     </div>
     <div className="grid g2">
       <div className="card card-pad"><div className="card-head"><div><h2>複数アカウントで使われているIP</h2><div className="sub">サブ垢・多重登録の手がかり(DBのIP履歴)</div></div></div>
-        {d.dbError ? <div className="notice warn"><Icon name="alert" />{d.dbError}</div> : !d.shared.length ? <Empty icon="check" text="該当なし" /> : <div className="stack">{d.shared.map((r) => <div key={r.ip} className="check" style={{ alignItems: "flex-start" }}><div><div className="mono">{r.ip}</div><div className="row" style={{ gap: 4, marginTop: 4 }}>{r.users.slice(0, 8).map((u) => <button key={u.id} className="btn sm ghost" onClick={() => go("users", { q: u.username })}>{u.username}</button>)}</div></div><Badge tone="amber">{r.users.length}人</Badge></div>)}</div>}</div>
+        {d.dbError ? <div className="notice warn"><Icon name="alert" />{d.dbError}</div> : !d.shared.length ? <Empty icon="check" text="該当なし" /> : <div className="stack">{d.shared.map((r) => <div key={r.ip} className="check" style={{ alignItems: "flex-start" }}><div><div className="mono">{r.ip}</div><div className="row" style={{ gap: 4, marginTop: 4 }}>{r.users.slice(0, 8).map((u) => allows("users") ? <button key={u.id} className="btn sm ghost" onClick={() => go("users", { q: u.username })}>{u.username}</button> : <span key={u.id} className="sub">{u.username}</span>)}</div></div><Badge tone="amber">{r.users.length}人</Badge></div>)}</div>}</div>
       <div className="card card-pad"><div className="card-head"><div><h2>多数のIPを使うユーザー</h2><div className="sub">5個以上(回線切替・VPNなど)</div></div></div>
-        {!d.many.length ? <Empty icon="check" text="該当なし" /> : <div className="table-wrap" style={{ boxShadow: "none" }}><table><thead><tr><th>ユーザー</th><th style={{ textAlign: "right" }}>IP数</th></tr></thead><tbody>{d.many.map((r) => <tr key={r.username} className="click" onClick={() => go("users", { q: r.username })}><td><b>{r.username}</b><div className="sub mono">{r.last_login_ip}</div></td><td style={{ textAlign: "right" }}>{r.count}</td></tr>)}</tbody></table></div>}</div>
+        {!d.many.length ? <Empty icon="check" text="該当なし" /> : <div className="table-wrap" style={{ boxShadow: "none" }}><table><thead><tr><th>ユーザー</th><th style={{ textAlign: "right" }}>IP数</th></tr></thead><tbody>{d.many.map((r) => <tr key={r.username} className={allows("users") ? "click" : undefined} onClick={allows("users") ? () => go("users", { q: r.username }) : undefined}><td><b>{r.username}</b><div className="sub mono">{r.last_login_ip}</div></td><td style={{ textAlign: "right" }}>{r.count}</td></tr>)}</tbody></table></div>}</div>
     </div>
     <div className="card card-pad"><div className="card-head"><h2>国別アクセス</h2></div>
       {!d.countries.length ? <Empty icon="globe" text="データなし(Vercelの位置ヘッダーが付くとAxiomに記録されます)" /> : <div className="bars">{d.countries.map((r) => <div key={r.country || "-"} className="bar-row" style={{ gridTemplateColumns: "80px 1fr 60px" }}><b>{r.country || "不明"}</b><div className="bar"><i style={{ width: `${(r.n / d.countries[0].n) * 100}%` }} /></div><span className="sub" style={{ textAlign: "right" }}>{num(r.n)}</span></div>)}</div>}</div>
@@ -829,7 +818,7 @@ export function Audit() {
               <td className="hide-sm">{[r.country, r.region, r.city].filter(Boolean).join(" / ")}</td>
               <td className="hide-sm sub">{shortUA(r.ua || r.user_agent)}</td>
             </> : <td className="sub mono" style={{ maxWidth: 360 }}>{opDetail(r)}</td>}
-            <td style={{ textAlign: "right" }}>{tab === "login" && bad && r.ip && !mine && <button className="btn sm soft-danger" disabled={!allows("POST ip-bans")} onClick={() => ban(r.ip)}>IP BAN</button>}</td>
+            <td style={{ textAlign: "right" }}>{tab === "login" && bad && r.ip && !mine && allows("POST ip-bans") && <button className="btn sm soft-danger" onClick={() => ban(r.ip)}>IP BAN</button>}</td>
           </tr>); })}</tbody>
       </table></div>
     )}

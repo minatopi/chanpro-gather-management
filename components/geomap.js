@@ -180,7 +180,7 @@ export function GeoPanel({rows,mode,onOpenUser}){
         <table>
           <thead><tr><th>ユーザー</th><th>地域</th><th style={{textAlign:"right"}}>アクセス</th><th className="hide-sm">最終</th></tr></thead>
           <tbody>
-            {shownUsers.map(u=><tr key={u.uid} className={u.username?"click":""} onClick={()=>u.username&&onOpenUser(u.username)}>
+            {shownUsers.map(u=><tr key={u.uid} className={u.username&&onOpenUser?"click":""} onClick={u.username&&onOpenUser?()=>onOpenUser(u.username):undefined}>
               <td><b>{u.username||"匿名(未ログイン)"}</b></td>
               <td>{[...u.places].slice(0,3).join("、")}{u.places.size>3?` ほか${u.places.size-3}`:""}</td>
               <td style={{textAlign:"right"}}>{u.n}</td>

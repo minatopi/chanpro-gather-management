@@ -1,4 +1,6 @@
 "use client";
+import { useAllowed } from "./management-access";
+import { canOpenPage } from "@/lib/management-permissions";
 import { useEffect, useState } from "react";
 import { api, ago, fmtFull, Icon, Badge, Empty, Skeleton, ErrorBox, SearchBox, Switch, useLoad, useDebounced, useUI } from "./ui";
 
@@ -17,6 +19,7 @@ function Thumb({ it, blur, onOpen }) {
 }
 
 function Lightbox({ list, index, setIndex, go, onClose }) {
+  const allows = useAllowed();
   const { toast } = useUI(); const it = list[index];
   useEffect(() => {
     const f = (e) => { if (e.key === "Escape") onClose(); if (e.key === "ArrowLeft" && index > 0) setIndex(index - 1); if (e.key === "ArrowRight" && index < list.length - 1) setIndex(index + 1); };
@@ -38,8 +41,8 @@ function Lightbox({ list, index, setIndex, go, onClose }) {
           <div className="row" style={{ marginTop: 14 }}>
             <a className="btn sm primary" href={it.url} target="_blank" rel="noopener noreferrer">新しいタブで開く</a>
             <button className="btn sm" onClick={() => { navigator.clipboard?.writeText(it.url); toast("URLをコピーしました"); }}>URLをコピー</button>
-            {it.username && <button className="btn sm" onClick={() => go("users", { q: it.username })}>ユーザーを開く</button>}
-            {it.username && <button className="btn sm soft-danger" onClick={() => go("bans", { username: it.username })}>BAN管理へ</button>}
+            {it.username && allows("users") && <button className="btn sm" onClick={() => go("users", { q: it.username })}>ユーザーを開く</button>}
+            {it.username && canOpenPage(allows, "bans") && <button className="btn sm soft-danger" onClick={() => go("bans", { username: it.username })}>BAN管理へ</button>}
             {it.delete_url && <a className="btn sm soft-danger" href={it.delete_url} target="_blank" rel="noopener noreferrer">ImgBBの削除ページ</a>}
           </div>
           <div className="row" style={{ marginTop: "auto", justifyContent: "space-between" }}>
