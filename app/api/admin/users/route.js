@@ -35,8 +35,10 @@ export const GET = guard(async (req) => {
 });
 
 // body: { id, role?, verified?, banMinutes? }  banMinutes: 0=解除 / -1=無期限 / 1以上=分
-export const PATCH = guard(async (req) => {
+export const PATCH = guard(async (req, { allows }) => {
   const b = await req.json();
+  if (("role" in b && !allows("user-role")) || ("verified" in b && !allows("user-badge")) ||
+      ("banMinutes" in b && !allows(Number(b.banMinutes) === 0 ? "account-unban" : "account-ban"))) return fail("forbidden", 403);
   if (!b.id) return fail("idがありません");
   const patch = {};
   if ("role" in b) {

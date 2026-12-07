@@ -24,8 +24,9 @@ export const GET = guard(async (req) => {
 });
 
 // body: { userId, content, image_url?, is_limited?, notify? }
-export const POST = guard(async (req) => {
+export const POST = guard(async (req, { allows }) => {
   const b = await req.json();
+  if ((b.is_limited && !allows("post-limited")) || (b.notify !== false && !allows("post-notify"))) return fail("forbidden", 403);
   const userId = String(b.userId || "");
   if (!allowedPostUserIds().includes(userId)) return fail("このアカウントでは投稿できません", 403);
   const content = String(b.content || "");

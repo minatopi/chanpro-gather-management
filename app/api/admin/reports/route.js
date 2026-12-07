@@ -13,8 +13,9 @@ export const GET = guard(async (req) => {
   return NextResponse.json({ reports: data });
 });
 
-export const PATCH = guard(async (req) => {
+export const PATCH = guard(async (req, { allows }) => {
   const { id, status } = await req.json();
+  if (!allows("report-" + status)) return fail("forbidden", 403);
   if (!id || !STATUSES.includes(status)) return fail("入力が不正です");
   const { error } = await db().from("gather_reports").update({ status }).eq("id", id);
   if (error) throw error;

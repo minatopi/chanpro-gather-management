@@ -1,10 +1,13 @@
+import { banPermissions } from "@/lib/management-permissions";
 import { NextResponse } from "next/server";
 import { guard, fail } from "@/lib/api";
 import { planUserBan, executeUserBan, unbanUser } from "@/lib/userban";
 
 // body: { username, minutes(0=無期限), reason, withIp, withDevice, cascade, dryRun }
-export const POST = guard(async (req) => {
+export const POST = guard(async (req, { allows }) => {
   const b = await req.json();
+  if (!allows(b.dryRun ? "ban-preview" : "POST user-ban") ||
+      !banPermissions(b).every(allows)) return fail("forbidden", 403);
   const username = String(b.username || "").trim();
   if (!username || username.length > 100) return fail("ユーザー名を入力してください");
   const plan = await planUserBan({ username, withIp: b.withIp !== false, withDevice: b.withDevice !== false, cascade: b.cascade !== false, ipSource: ["both", "db", "posthog", "axiom"].includes(b.ipSource) ? b.ipSource : "both" });
