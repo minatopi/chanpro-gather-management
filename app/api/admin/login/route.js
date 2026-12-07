@@ -1,5 +1,5 @@
-import { NextResponse } from "next/server";
-import { accessForPassword, authenticateAccount, loginConfigured, signSession, COOKIE, SESSION_TTL } from "@/lib/auth";
+import { after, NextResponse } from "next/server";
+import { accessForPassword, authenticateAccount, loginConfigurationError, signSession, COOKIE, SESSION_TTL } from "@/lib/auth";
 import { axiomIngest } from "@/lib/axiom";
 import { db, hashIp } from "@/lib/db";
 import { reqInfo } from "@/lib/api";
@@ -22,14 +22,13 @@ async function lockIp(ip) {
 }
 
 export async function POST(req) {
-  if (!loginConfigured()) {
-    return NextResponse.json({ error: "管理サイトの固定パスワードまたはセッション署名鍵のサーバー設定を確認してください" }, { status: 503 });
-  }
+  const configurationError = loginConfigurationError();
+  if (configurationError) return NextResponse.json({ error: configurationError }, { status: 503 });
   const m = reqInfo(req);
   const f = fails.get(m.ip) || { n: 0, until: 0 };
   if (f.until > Date.now() || (await blocked(m.ip))) {
-    await axiomIngest([{ type: "admin_login_locked", ...m, reason: "ロック中/BAN中のIPからの試行" }]);
-    return NextResponse.json({ error: "しばらく待ってから再試行してください" }, { status: 429 });
+    after(() => axiomIngest([{ type: "admin_login_locked", ...m, reason: "ロック中/BAN中のIPからの試行" }]));
+    return NextResponse.json({ error: "このIPからのログインが制限されています。連続失敗によるロックの場合は15分後に再試行してください。" }, { status: 429 });
   }
   const { username, password, fixedPassword } = (await req.json().catch(() => null)) || {};
   const role = accessForPassword(fixedPassword);
@@ -55,8 +54,8 @@ export async function POST(req) {
     return NextResponse.json({ error: messages[reason] }, { status: reason === "account_banned" ? 403 : 401 });
   }
   fails.delete(m.ip);
-  await axiomIngest([{ type: "admin_login_success", ...m, user_id: account.id, management_role: role }]);
-  const res = NextResponse.json({ ok: true, destination: role === "admin" ? "/admin" : "/viewer" });
+  after(() => axiomIngest([{ type: "admin_login_success", ...m, user_id: account.id, management_role: role }]));
+  const res = NextResponse.json({ ok: true, destination: "/admin" });
   res.cookies.set(COOKIE, signSession(role, account.id), { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict", path: "/", maxAge: SESSION_TTL });
   return res;
 }

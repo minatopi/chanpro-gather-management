@@ -28,20 +28,9 @@ const logout = () => api("/api/admin/logout", "POST").then(() => (location.href 
 
 export default function AdminClient({ permissions, legacy }) {
   const [view, setView] = useState("dashboard"); const [params, setParams] = useState({}); const [menu, setMenu] = useState(false);
-  const allowed = (key) => permissions.includes(key);
-  const available = NAV.filter(([key]) => {
-    if (key === "dashboard") return true;
-    if (key === "audit") return allowed("axiom");
-    const reads = {
-      analytics: ["analytics"], users: ["users"], post: ["post"],
-      bans: ["ip-bans", "POST ip-bans", "ban-preview", "POST user-ban", "DELETE user-ban"],
-      reports: ["reports", "user-reports"], geo: ["geo"], logs: ["axiom"],
-      ai: ["POST ai"], images: ["images"], status: ["status-log", "POST status-log"], settings: ["settings"],
-    };
-    return reads[key].some(allowed);
-  });
-  const go = (v, p = {}) => { if (!available.some(([key]) => key === v)) return; setParams(p); setView(v); setMenu(false); window.scrollTo({ top: 0 }); };
-  const cur = available.find((n) => n[0] === view) || available[0]; const View = cur[4];
+  const go = (v, p = {}) => { setParams(p); setView(v); setMenu(false); window.scrollTo({ top: 0 }); };
+  const cur = NAV.find(([key]) => key === view) || NAV[0];
+  const View = cur[4];
 
   // スマホ: 表の各セルに見出しラベルを付ける(カード表示にするため)
   useEffect(() => {
@@ -60,26 +49,26 @@ export default function AdminClient({ permissions, legacy }) {
         <aside className="side">
           <div className="logo"><div className="logo-mark">C</div><div><b>Chanpro</b><small>Admin Console</small></div></div>
           <nav className="nav">
-            {available.map(([k, label, icon]) => <button key={k} className={view === k ? "active" : ""} onClick={() => go(k)}><Icon name={icon} />{label}</button>)}
+            {NAV.map(([k, label, icon]) => <button key={k} className={view === k ? "active" : ""} onClick={() => go(k)}><Icon name={icon} />{label}</button>)}
           </nav>
           <div className="side-foot"><div className="nav"><button onClick={logout}><Icon name="logout" />ログアウト</button></div></div>
         </aside>
         <div className="content">
           <header className="topbar"><div><h1>{cur[1]}</h1><p>{cur[3]}</p></div></header>
-          <main className="page">{cur[0] === "dashboard" && !allowed("stats") ? legacy || <p>このアカウントに許可されたページをメニューから開けます。</p> : <View key={view + JSON.stringify(params)} go={go} params={params} />}</main>
+          <main className="page"><View key={view + JSON.stringify(params)} go={go} params={params} legacy={view === "dashboard" ? legacy : null} /></main>
         </div>
       </div>
 
       {/* スマホ: 下タブ + メニューシート */}
       <nav className="tabbar">
-        {TABS.filter((k) => available.some(([key]) => key === k)).map((k) => { const n = NAV.find((x) => x[0] === k); return <button key={k} className={view === k ? "active" : ""} onClick={() => go(k)}><Icon name={n[2]} size={21} /><span>{n[1].replace("アクセスログ", "ログ")}</span></button>; })}
+        {TABS.map((k) => { const n = NAV.find((x) => x[0] === k); return <button key={k} className={view === k ? "active" : ""} onClick={() => go(k)}><Icon name={n[2]} size={21} /><span>{n[1].replace("アクセスログ", "ログ")}</span></button>; })}
         <button className={!TABS.includes(view) || menu ? "active" : ""} onClick={() => setMenu(true)}><Icon name="list" size={21} /><span>メニュー</span></button>
       </nav>
       {menu && (
         <div className="overlay sheet-wrap" onMouseDown={(e) => e.target === e.currentTarget && setMenu(false)}>
           <div className="sheet">
             <div className="sheet-head"><b>メニュー</b><button className="btn ghost sm" onClick={() => setMenu(false)}><Icon name="x" /></button></div>
-            <div className="sheet-grid">{available.map(([k, label, icon]) => <button key={k} className={`sheet-item ${view === k ? "active" : ""}`} onClick={() => go(k)}><Icon name={icon} size={22} /><span>{label}</span></button>)}</div>
+            <div className="sheet-grid">{NAV.map(([k, label, icon]) => <button key={k} className={`sheet-item ${view === k ? "active" : ""}`} onClick={() => go(k)}><Icon name={icon} size={22} /><span>{label}</span></button>)}</div>
             <button className="btn" style={{ width: "100%", marginTop: 12 }} onClick={logout}><Icon name="logout" size={16} />ログアウト</button>
           </div>
         </div>

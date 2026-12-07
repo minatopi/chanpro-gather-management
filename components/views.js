@@ -20,8 +20,15 @@ function Stat({ icon, tone, label, value, onClick, hint }) {
   );
 }
 
-export function Dashboard({ go }) {
-  const { data: d, loading, error, reload } = useLoad(() => api("/api/admin/stats"));
+export function Dashboard({ go, legacy }) {
+  const allowed = useAllowed()("stats");
+  const { data: d, loading, error, reload } = useLoad(() => allowed ? api("/api/admin/stats") : Promise.resolve(null), [allowed]);
+  if (!allowed) return <><div className="grid g4">
+    <Stat icon="users" tone="blue" label="ユーザー数" onClick={() => go("users")} />
+    <Stat icon="ban" tone="red" label="BAN中アカウント" onClick={() => go("users", { filter: "banned" })} />
+    <Stat icon="shield" tone="violet" label="有効なIP/端末BAN" onClick={() => go("bans")} />
+    <Stat icon="flag" tone="amber" label="未対応の報告・通報" onClick={() => go("reports")} />
+  </div><ErrorBox text="ダッシュボードの詳細を閲覧する権限がありません。" />{legacy}</>;
   if (loading && !d) return <Skeleton rows={5} />;
   if (error) return <ErrorBox text={error} />;
   const s = d.settings || {};
@@ -392,6 +399,7 @@ export function Reports({ go }) {
   const allows = useAllowed();
   const [tab, setTab] = useState("gather");
   const options = [["gather", "ユーザーからの報告", "reports"], ["user", "ユーザー・投稿の通報", "user-reports"]].filter(([, , key]) => allows(key));
+  if (!options.length) return <ErrorBox text="報告・通報を閲覧する権限がありません。" />;
   const current = options.some(([key]) => key === tab) ? tab : options[0]?.[0];
   return <>{options.length > 1 && <Seg value={current} onChange={setTab} options={options} />}{current === "gather" ? <GatherReports /> : <UserReports go={go} />}</>;
 }

@@ -16,9 +16,9 @@ export default function Login() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(credentials),
       });
-      const result = await response.json();
-      if (response.ok) location.replace(result.destination);
-      else setError(result.error || "ログインに失敗しました");
+      const result = await response.json().catch(() => null);
+      if (response.ok && result?.ok) location.replace(result.destination);
+      else setError(result?.error || `ログインに失敗しました（HTTP ${response.status}）`);
     } catch {
       setError("認証サービスに接続できません");
     } finally {

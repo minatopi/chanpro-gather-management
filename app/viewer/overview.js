@@ -45,7 +45,7 @@ export default async function LegacyOverview({ username }) {
       {settings && !showDevices && !showAccess && !showStatus && <p>閲覧が許可された項目はありません</p>}
       {showDevices && <section className="card card-pad">
         <h2>ユーザーの登録端末数</h2>
-        <form className="stack" action="/viewer">
+        <form className="stack" action="/admin">
           <label>ユーザー名（完全一致）<input className="input" name="username" defaultValue={name} maxLength={100} required /></label>
           <button className="btn primary">検索</button>
         </form>
